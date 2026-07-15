@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+python-multipart
+
+numpy
+opencv-python-headless
+
+ultralytics
+
+insightface
+onnxruntime
+
+faster-whisper
+ffmpeg-python
+
+requests

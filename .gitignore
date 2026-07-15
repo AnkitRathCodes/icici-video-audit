@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+
+# Environment variables
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# Docker
+*.log
+
+# Uploaded files
+vids/
+signatures/
+
+# ML models (large files)
+*.pt
+*.pth
+*.onnx
+
+# Whisper / cache
+.cache/

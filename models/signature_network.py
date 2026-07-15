@@ -1,0 +1,1 @@
+#train on colab add the .pth file in this directory , this .pth file will be structured in this clas
