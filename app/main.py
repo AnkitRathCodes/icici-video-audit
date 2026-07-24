@@ -1,4 +1,5 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 import shutil
 
@@ -8,6 +9,17 @@ from app.signature.signature import verify_signature
 app = FastAPI(
     title="ICICI Video Audit Service",
     version="1.0.0"
+)
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 VIDEO_DIR = Path("vids")
@@ -31,7 +43,7 @@ def health():
 
 @app.post("/audit")
 async def audit_video(
-    file: UploadFile = File(...)
+    video : UploadFile = File(...)
 ):
     allowed_extensions = (
         ".mp4",
@@ -40,7 +52,7 @@ async def audit_video(
         ".mkv"
     )
 
-    if not file.filename.lower().endswith(
+    if not video.filename.lower().endswith(
         allowed_extensions
     ):
         raise HTTPException(
@@ -48,11 +60,11 @@ async def audit_video(
             detail="Unsupported video format"
         )
 
-    file_path = VIDEO_DIR / file.filename
+    file_path = VIDEO_DIR / video.filename
 
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(
-            file.file,
+            video.file,
             buffer
         )
 

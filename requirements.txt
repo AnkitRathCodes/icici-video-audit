@@ -5,10 +5,8 @@ python-multipart
 numpy
 opencv-python-headless
 
-ultralytics
-
-insightface
 onnxruntime
+insightface
 
 faster-whisper
 ffmpeg-python
