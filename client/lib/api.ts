@@ -35,30 +35,118 @@ export const MOCK_AUDIT_RESPONSE: AuditResponse = {
   },
 };
 
-export async function uploadAndAudit(file: File): Promise<AuditResult> {
-  const formData = new FormData();
-  formData.append("video", file);
+const API_BASE = (
+  process.env.NEXT_PUBLIC_KYC_API_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  ""
+).replace(/\/+$/, "");
 
+const POLL_INTERVAL_MS = 3000;
+const MAX_POLL_ATTEMPTS = 300; // ~15 minutes max
+
+interface UploadUrlResponse {
+  job_id: string;
+  upload_url: string;
+  s3_key: string;
+  expires_in: number;
+}
+
+interface JobStatusResponse {
+  job_id: string;
+  status: string;
+  report_url?: string;
+  error?: string;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function uploadAndAudit(
+  file: File,
+  onStatusChange?: (status: string) => void
+): Promise<AuditResult> {
   try {
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/audit`, {
-      method: "POST",
-      body: formData,
-    });
-
-    if (!response.ok) {
-      throw new Error(`Server returned status code ${response.status}`);
+    if (!API_BASE) {
+      throw new Error("NEXT_PUBLIC_KYC_API_URL is not configured.");
     }
 
-    const data = (await response.json()) as AuditResponse;
-    return {
-      data,
-      isDemo: false,
-    };
+    onStatusChange?.("Requesting secure upload link...");
+    const initResponse = await fetch(`${API_BASE}/upload-url`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filename: file.name }),
+    });
+
+    if (!initResponse.ok) {
+      throw new Error(`Failed to create upload URL (${initResponse.status})`);
+    }
+
+    const { job_id, upload_url } =
+      (await initResponse.json()) as UploadUrlResponse;
+
+    onStatusChange?.("Uploading KYC video to S3...");
+    const uploadResponse = await fetch(upload_url, {
+      method: "PUT",
+      body: file,
+    });
+
+    if (!uploadResponse.ok) {
+      throw new Error(`S3 video upload failed (${uploadResponse.status})`);
+    }
+
+    onStatusChange?.("Video queued in SQS — awaiting AI worker...");
+    for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt++) {
+      const statusResponse = await fetch(
+        `${API_BASE}/status?job_id=${encodeURIComponent(job_id)}`,
+        { cache: "no-store" }
+      );
+
+      if (!statusResponse.ok) {
+        if (statusResponse.status === 400 || statusResponse.status === 404) {
+          throw new Error(`Job status check failed (${statusResponse.status})`);
+        }
+        await sleep(POLL_INTERVAL_MS);
+        continue;
+      }
+
+      const statusData = (await statusResponse.json()) as JobStatusResponse;
+
+      if (statusData.status === "PROCESSING") {
+        onStatusChange?.("Running local AI audit pipeline (Vision + Speech + LLM)...");
+      } else if (statusData.status === "FAILED") {
+        throw new Error(statusData.error || "Audit job failed during processing.");
+      } else if (statusData.status === "COMPLETED") {
+        if (!statusData.report_url) {
+          throw new Error("Audit completed but report URL is missing.");
+        }
+
+        onStatusChange?.("Downloading verified audit report...");
+        const reportResponse = await fetch(statusData.report_url, {
+          cache: "no-store",
+        });
+
+        if (!reportResponse.ok) {
+          throw new Error(`Failed to fetch report JSON (${reportResponse.status})`);
+        }
+
+        const data = (await reportResponse.json()) as AuditResponse;
+        return {
+          data,
+          isDemo: false,
+        };
+      }
+
+      await sleep(POLL_INTERVAL_MS);
+    }
+
+    throw new Error("Timed out waiting for AI worker to complete the audit.");
   } catch (error) {
     console.warn("Audit API call failed, falling back to mock data:", error);
 
-    // Simulate network delay to make the transition look professional and realistic
-    await new Promise((resolve) => setTimeout(resolve, 3500));
+    if (!API_BASE) {
+      await sleep(3500);
+    }
 
     const errorMessage =
       error instanceof Error

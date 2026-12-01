@@ -13,7 +13,11 @@ const messages = [
   "Generating audit report...",
 ];
 
-export default function Processing() {
+interface ProcessingProps {
+  statusText?: string;
+}
+
+export default function Processing({ statusText }: ProcessingProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [progress, setProgress] = useState(0);
   const [logs, setLogs] = useState<string[]>([`[AI SYS] Initializing: ${messages[0]}`]);
@@ -117,7 +121,7 @@ export default function Processing() {
               </motion.div>
             </AnimatePresence>
             <p className="text-[10px] text-slate-500 font-mono mt-1">
-              Neural network core #7 active
+              {statusText || "Neural network core #7 active"}
             </p>
           </div>
         </div>

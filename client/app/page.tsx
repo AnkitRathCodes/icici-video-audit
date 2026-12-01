@@ -20,12 +20,16 @@ export default function Home() {
   const [auditData, setAuditData] = useState<AuditResponse | null>(null);
   const [isDemo, setIsDemo] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [statusText, setStatusText] = useState<string>("Initializing secure upload...");
 
   const startAudit = async (file: File) => {
     setErrorMessage(null);
+    setStatusText("Initializing secure upload...");
     setStep("PROCESSING");
 
-    const result = await uploadAndAudit(file);
+    const result = await uploadAndAudit(file, (status) => {
+      setStatusText(status);
+    });
 
     if (result.error) {
       // In case of error (e.g. backend offline), log the error
@@ -80,7 +84,7 @@ export default function Home() {
               className="w-full flex items-center justify-center min-h-[450px]"
             >
               {/* 5. Processing / Scanning pipeline */}
-              <Processing />
+              <Processing statusText={statusText} />
             </motion.div>
           )}
 

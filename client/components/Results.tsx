@@ -20,7 +20,7 @@ interface ResultsProps {
 }
 
 // Custom parser to extract JSON metrics and text logs from the agent report markdown
-function parseAgentReport(reportText: string) {
+function parseAgentReport(reportText?: string | null) {
   let parsedJson = {
     pan_stated: false,
     confidence: 0,
@@ -28,8 +28,10 @@ function parseAgentReport(reportText: string) {
     fraud_risk: "low",
   };
 
+  const safeReportText = typeof reportText === "string" ? reportText : "";
+
   // 1. Extract JSON block
-  const jsonMatch = reportText.match(/```json\n([\s\S]*?)\n```/);
+  const jsonMatch = safeReportText.match(/```json\n([\s\S]*?)\n```/);
   if (jsonMatch && jsonMatch[1]) {
     try {
       parsedJson = JSON.parse(jsonMatch[1]);
@@ -39,8 +41,8 @@ function parseAgentReport(reportText: string) {
   }
 
   // 2. Extract reasoning section (text following the JSON block)
-  const parts = reportText.split(/```json[\s\S]*?```/);
-  let reasoningText = parts.length > 1 ? parts[1].trim() : reportText;
+  const parts = safeReportText.split(/```json[\s\S]*?```/);
+  let reasoningText = parts.length > 1 ? parts[1].trim() : safeReportText;
 
   // Clean up introductory header
   reasoningText = reasoningText.replace(/Here's the reasoning behind the evaluation:/i, "").trim();
@@ -187,20 +189,20 @@ export default function Results({ auditData, isDemo, onReset }: ResultsProps) {
               <>
                 <div className="flex justify-between items-center py-0.5">
                   <span>Face Presence Check:</span>
-                  <span className="text-emerald-400 font-semibold flex items-center gap-1.5">
-                    Passed ({checks.vision.details.face_presence.frames_with_faces} frames)
+                  <span className={`font-semibold flex items-center gap-1.5 ${checks.vision.details.face_presence.passed ? "text-emerald-400" : "text-red-400"}`}>
+                    {checks.vision.details.face_presence.passed ? "Passed" : "Failed"} ({checks.vision.details.face_presence.frames_with_faces} frames)
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-0.5">
                   <span>Identity Continuity:</span>
-                  <span className="text-emerald-400 font-semibold">
-                    Passed ({checks.vision.details.same_person.identity_switches} switches)
+                  <span className={`font-semibold ${checks.vision.details.same_person.passed ? "text-emerald-400" : "text-red-400"}`}>
+                    {checks.vision.details.same_person.passed ? "Passed" : "Failed"} ({checks.vision.details.same_person.identity_switches} switches)
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-0.5">
                   <span>Anti-Spoofing Crowd Check:</span>
-                  <span className="text-emerald-400 font-semibold">
-                    Passed (Max {checks.vision.details.multiple_people.max_people} person)
+                  <span className={`font-semibold ${!checks.vision.details.multiple_people.flagged ? "text-emerald-400" : "text-red-400"}`}>
+                    {!checks.vision.details.multiple_people.flagged ? "Passed" : "Flagged"} (Max {checks.vision.details.multiple_people.max_people} person)
                   </span>
                 </div>
               </>
